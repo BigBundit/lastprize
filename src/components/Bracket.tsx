@@ -21,13 +21,19 @@ export default function Bracket({ players, matches, format, totalRounds, onUpdat
   const [editingRoundTime, setEditingRoundTime] = useState<number | null>(null);
   const [tempRoundTime, setTempRoundTime] = useState<string>('');
 
+  const currentMaxRound = Math.max(...matches.map(m => m.round));
+  const rounds = Array.from({ length: currentMaxRound }, (_, i) => i + 1);
+  const [activeRound, setActiveRound] = useState<number>(currentMaxRound);
+
   const getPlayerName = (id: string | null) => {
     if (!id) return 'TBD';
     return players.find(p => p.id === id)?.name || 'Unknown';
   };
 
-  const currentMaxRound = Math.max(...matches.map(m => m.round));
-  const rounds = Array.from({ length: currentMaxRound }, (_, i) => i + 1);
+  // Update active round when a new round is added
+  React.useEffect(() => {
+    setActiveRound(currentMaxRound);
+  }, [currentMaxRound]);
 
   // Standings calculation for Round Robin / Swiss
   const calculateStandings = () => {
@@ -264,16 +270,41 @@ export default function Bracket({ players, matches, format, totalRounds, onUpdat
           />
         </div>
 
-        <div className="overflow-x-auto pb-8 w-full">
-          <div className="flex gap-4 sm:gap-8 min-w-max pr-4 sm:pr-0">
-            {rounds.map(round => {
+        {/* Round Tabs */}
+        {rounds.length > 0 && !searchTerm && (
+          <div className="flex overflow-x-auto gap-2 mb-8 pb-2 scrollbar-hide">
+            {rounds.map(r => (
+              <button
+                key={r}
+                onClick={() => setActiveRound(r)}
+                className={`whitespace-nowrap px-6 py-3 rounded-xl font-black uppercase tracking-wide border-3 transition-all ${
+                  activeRound === r 
+                    ? 'bg-[#cc0000] text-white border-[#1e3a8a] shadow-[4px_4px_0px_0px_rgba(30,58,138,1)] translate-y-[-2px]' 
+                    : 'bg-white text-[#1e3a8a] border-[#1e3a8a] hover:bg-blue-50 shadow-[2px_2px_0px_0px_rgba(30,58,138,1)]'
+                }`}
+              >
+                {format === 'knockout' ? (
+                  r === currentMaxRound ? `🏆 ${t('final', lang)}` : 
+                  r === currentMaxRound - 1 ? `🔥 Semi-Finals` : 
+                  `${t('round', lang)} ${r}`
+                ) : (
+                  `${t('round', lang)} ${r}`
+                )}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="pb-8 w-full">
+          <div className="flex flex-col items-center gap-8 w-full">
+            {rounds.filter(r => searchTerm ? true : r === activeRound).map(round => {
               const roundMatches = filteredMatches.filter(m => m.round === round).sort((a, b) => a.matchOrder - b.matchOrder);
               if (roundMatches.length === 0) return null;
               
               return (
-                <div key={round} id={`round-${round}`} className="flex flex-col justify-start gap-4 sm:gap-6 w-[260px] sm:w-72 p-4 sm:p-5 bg-blue-50 rounded-3xl border-3 border-[#1e3a8a] relative shadow-[4px_4px_0px_#1e3a8a]">
+                <div key={round} id={`round-${round}`} className="flex flex-col justify-start gap-4 sm:gap-6 w-full max-w-7xl p-4 sm:p-6 bg-blue-50 rounded-3xl border-3 border-[#1e3a8a] relative shadow-[4px_4px_0px_#1e3a8a]">
                   <div className="text-center flex flex-col items-center gap-3 mb-2">
-                    <span className="inline-block bg-[#cc0000] text-white font-black px-4 py-1.5 rounded-full text-sm shadow-[2px_2px_0px_#1e3a8a] border-2 border-[#1e3a8a] uppercase tracking-wider">
+                    <span className="inline-block bg-[#cc0000] text-white font-black px-6 py-2 rounded-full text-lg shadow-[2px_2px_0px_#1e3a8a] border-2 border-[#1e3a8a] uppercase tracking-wider">
                       {format === 'knockout' ? (
                         round === currentMaxRound ? `🏆 ${t('final', lang)}` : 
                         round === currentMaxRound - 1 ? `🔥 Semi-Finals` : 
@@ -313,44 +344,47 @@ export default function Bracket({ players, matches, format, totalRounds, onUpdat
                       />
                     ) : (
                       <div 
-                        className="text-sm font-bold text-[#1e3a8a] bg-[#ffde00] border-2 border-[#1e3a8a] px-3 py-1 rounded-full shadow-[2px_2px_0px_#1e3a8a] cursor-pointer hover:bg-[#ffed4a] transition-colors flex items-center gap-1.5"
+                        className="text-sm font-bold text-[#1e3a8a] bg-[#ffde00] border-2 border-[#1e3a8a] px-4 py-1.5 rounded-full shadow-[2px_2px_0px_#1e3a8a] cursor-pointer hover:bg-[#ffed4a] transition-colors flex items-center gap-2"
                         onClick={() => {
                           setTempRoundTime(roundMatches[0]?.customTime || '');
                           setEditingRoundTime(round);
                         }}
                         title={lang === 'th' ? 'คลิกเพื่อแก้ไขเวลา' : 'Click to edit time'}
                       >
-                        <span className="text-xs">🕒</span> {roundMatches[0]?.customTime || (lang === 'th' ? 'ตั้งเวลา' : 'Set Time')}
+                        <span className="text-sm">🕒</span> {roundMatches[0]?.customTime || (lang === 'th' ? 'ตั้งเวลา' : 'Set Time')}
                       </div>
                     )}
 
                     <button 
                       onClick={() => handleExportRound(round)}
                       data-html2canvas-ignore="true"
-                      className="absolute right-3 top-3 p-2 bg-white border-2 border-[#1e3a8a] rounded-full shadow-[2px_2px_0px_#1e3a8a] text-[#1e3a8a] hover:bg-blue-50 transition-all active:translate-y-[2px] active:shadow-none"
+                      className="absolute right-4 top-4 p-3 bg-white border-2 border-[#1e3a8a] rounded-full shadow-[2px_2px_0px_#1e3a8a] text-[#1e3a8a] hover:bg-blue-50 transition-all active:translate-y-[2px] active:shadow-none"
                       title={t('exportImage', lang)}
                     >
-                      <Download className="w-4 h-4" strokeWidth={2.5} />
+                      <Download className="w-5 h-5" strokeWidth={2.5} />
                     </button>
                   </div>
-                  {roundMatches.map((match, idx) => {
-                    const courtNumber = (idx % config.numberOfCourts) + 1;
-                    const timeSlot = Math.floor(idx / config.numberOfCourts);
-                    const startTime = timeSlot * config.matchDuration;
-                    
-                    return (
-                      <MatchCard 
-                        key={match.id} 
-                        match={match} 
-                        getPlayerName={getPlayerName} 
-                        onUpdateMatch={onUpdateMatch} 
-                        format={format}
-                        lang={lang}
-                        courtNumber={courtNumber}
-                        startTime={startTime}
-                      />
-                    );
-                  })}
+                  
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6 w-full">
+                    {roundMatches.map((match, idx) => {
+                      const courtNumber = (idx % config.numberOfCourts) + 1;
+                      const timeSlot = Math.floor(idx / config.numberOfCourts);
+                      const startTime = timeSlot * config.matchDuration;
+                      
+                      return (
+                        <MatchCard 
+                          key={match.id} 
+                          match={match} 
+                          getPlayerName={getPlayerName} 
+                          onUpdateMatch={onUpdateMatch} 
+                          format={format}
+                          lang={lang}
+                          courtNumber={courtNumber}
+                          startTime={startTime}
+                        />
+                      );
+                    })}
+                  </div>
                 </div>
               );
             })}

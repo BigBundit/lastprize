@@ -3,7 +3,7 @@ import { Participant, Match, TournamentState, TournamentFormat, TournamentConfig
 import Registration from './components/Registration';
 import Bracket from './components/Bracket';
 import Report from './components/Report';
-import { Trophy, RefreshCw, Languages, Download, Upload, Plus, Trash2, Users, Menu, X, Settings, LayoutDashboard } from 'lucide-react';
+import { Trophy, RefreshCw, Languages, Download, Upload, Plus, Trash2, Users, Menu, X, Settings, LayoutDashboard, Undo2 } from 'lucide-react';
 import { Language, t } from './i18n';
 
 const defaultCategory = (): Category => ({
@@ -34,6 +34,44 @@ export default function App() {
   const [tempCategoryName, setTempCategoryName] = useState<string>('');
   const [visitorCount, setVisitorCount] = useState<number>(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Undo System
+  type AppHistoryState = {
+    config: TournamentConfig;
+    categories: Category[];
+    activeCategoryId: string;
+  };
+  const [pastStates, setPastStates] = useState<AppHistoryState[]>([]);
+
+  const saveHistory = () => {
+    setPastStates(prev => {
+      const newState = { config, categories, activeCategoryId };
+      return [...prev, newState].slice(-50); // Keep last 50 states
+    });
+  };
+
+  const handleUndo = React.useCallback(() => {
+    if (pastStates.length === 0) return;
+    const lastState = pastStates[pastStates.length - 1];
+    setConfig(lastState.config);
+    setCategories(lastState.categories);
+    setActiveCategoryId(lastState.activeCategoryId);
+    setPastStates(prev => prev.slice(0, -1));
+  }, [pastStates]);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
+        if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA') {
+          return;
+        }
+        e.preventDefault();
+        handleUndo();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [handleUndo]);
 
   // Load from localStorage on mount
   useEffect(() => {
@@ -118,6 +156,7 @@ export default function App() {
   const activeCategory = categories.find(c => c.id === activeCategoryId) || categories[0];
 
   const updateActiveCategory = (updates: Partial<Category>) => {
+    saveHistory();
     setCategories(cats => cats.map(c => c.id === activeCategoryId ? { ...c, ...updates } : c));
   };
 
@@ -219,6 +258,7 @@ export default function App() {
       try {
         const parsed = JSON.parse(event.target?.result as string);
         if (parsed.categories) {
+          saveHistory();
           setConfig(parsed.config || config);
           setCategories(parsed.categories);
           setActiveCategoryId(parsed.activeCategoryId || parsed.categories[0].id);
@@ -239,6 +279,7 @@ export default function App() {
   const handleAddCategorySubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (newCategoryName.trim()) {
+      saveHistory();
       const newCat = defaultCategory();
       newCat.name = newCategoryName.trim();
       setCategories([...categories, newCat]);
@@ -258,6 +299,7 @@ export default function App() {
 
   const confirmDeleteCategory = () => {
     if (categoryToDelete) {
+      saveHistory();
       const newCats = categories.filter(c => c.id !== categoryToDelete);
       setCategories(newCats);
       if (activeCategoryId === categoryToDelete) {
@@ -356,6 +398,16 @@ export default function App() {
         </div>
 
         <div className="hidden sm:flex items-center gap-2">
+          {pastStates.length > 0 && (
+            <button 
+              onClick={handleUndo}
+              className="bg-yellow-400 border-2 border-blue-900 text-blue-900 hover:bg-yellow-300 p-2.5 rounded-xl shadow-[2px_2px_0px_0px_rgba(30,58,138,1)] transition-colors flex items-center gap-2 font-black uppercase tracking-wide"
+              title="Undo (Ctrl+Z)"
+            >
+              <Undo2 className="w-5 h-5" strokeWidth={3} />
+              <span className="text-sm hidden lg:inline">Undo</span>
+            </button>
+          )}
           <div className="bg-white rounded-xl p-1.5 shadow-[2px_2px_0px_0px_rgba(30,58,138,1)] border-2 border-blue-900 flex items-center">
             <button onClick={handleExport} className="p-2 text-blue-900 hover:text-white hover:bg-blue-600 rounded-lg transition-colors" title="Export">
               <Download className="w-5 h-5" strokeWidth={3} />
@@ -433,6 +485,17 @@ export default function App() {
             
             <div className="flex flex-col gap-2 mt-2">
               <span className="text-xs font-black text-blue-300 uppercase tracking-wider">{lang === 'th' ? 'ตั้งค่า' : 'Settings'}</span>
+              
+              {pastStates.length > 0 && (
+                <button 
+                  onClick={() => { handleUndo(); setIsMobileMenuOpen(false); }}
+                  className="dash-button bg-yellow-400 text-blue-900 border-2 border-blue-900 shadow-[2px_2px_0px_0px_rgba(30,58,138,1)] py-2.5 w-full"
+                >
+                  <Undo2 className="w-4 h-4" strokeWidth={3} />
+                  Undo (Ctrl+Z)
+                </button>
+              )}
+
               <button 
                 onClick={() => { setLang(lang === 'en' ? 'th' : 'en'); setIsMobileMenuOpen(false); }}
                 className="dash-button bg-white text-blue-900 border-2 border-blue-900 shadow-[2px_2px_0px_0px_rgba(30,58,138,1)] py-2.5 w-full"

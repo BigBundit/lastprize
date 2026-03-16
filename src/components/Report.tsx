@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Participant, Match, TournamentFormat, TournamentConfig } from '../types';
-import { Trophy, Medal, Award, History, Download } from 'lucide-react';
+import { Trophy, Medal, Award, History, Download, FileText } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import { Language, t } from '../i18n';
 
@@ -80,9 +80,10 @@ export default function Report({ players, matches, format, lang, config }: Props
 
   const playedMatches = matches.filter(m => !m.isBye && m.score1 !== '' && m.score2 !== '');
   const totalRounds = Math.max(...matches.map(m => m.round));
+  const uniqueRounds = Array.from(new Set(playedMatches.map(m => m.round))).sort((a, b) => b - a);
 
-  const handleExportReport = async () => {
-    const element = document.getElementById('tournament-report');
+  const handleExportResults = async () => {
+    const element = document.getElementById('tournament-results');
     if (!element) return;
     
     try {
@@ -93,7 +94,7 @@ export default function Report({ players, matches, format, lang, config }: Props
       
       const link = document.createElement('a');
       link.href = dataUrl;
-      link.download = `tournament-report.png`;
+      link.download = `tournament-results.png`;
       link.click();
     } catch (err) {
       console.error('Failed to export image', err);
@@ -101,20 +102,91 @@ export default function Report({ players, matches, format, lang, config }: Props
     }
   };
 
+  const handleExportHistory = async () => {
+    const element = document.getElementById('tournament-history');
+    if (!element) return;
+    
+    try {
+      const dataUrl = await toPng(element, {
+        backgroundColor: '#f8fafc', // slate-50
+        pixelRatio: 2,
+      });
+      
+      const link = document.createElement('a');
+      link.href = dataUrl;
+      link.download = `tournament-history.png`;
+      link.click();
+    } catch (err) {
+      console.error('Failed to export image', err);
+      alert('Failed to export image. Please try again.');
+    }
+  };
+
+  const downloadCsv = (content: string, filename: string) => {
+    const blob = new Blob(['\uFEFF' + content], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    link.setAttribute('href', url);
+    link.setAttribute('download', filename);
+    link.style.visibility = 'hidden';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handleExportResultsCsv = () => {
+    const standings = calculateStandings();
+    const headers = ['Rank', 'Player', 'Played', 'Won', 'Drawn', 'Lost', 'Win Rate (%)', 'Points'];
+    const rows = standings.map((s, idx) => [
+      idx + 1,
+      `"${s.name}"`,
+      s.played,
+      s.won,
+      s.drawn,
+      s.lost,
+      s.winRate.toFixed(1),
+      s.points
+    ]);
+    const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+    downloadCsv(csvContent, 'tournament-standings.csv');
+  };
+
+  const handleExportHistoryCsv = () => {
+    const headers = ['Round', 'Player 1', 'Score 1', 'Score 2', 'Player 2'];
+    const rows = playedMatches.sort((a, b) => b.round - a.round).map(m => [
+      m.round,
+      `"${getPlayerName(m.player1Id)}"`,
+      m.score1,
+      m.score2,
+      `"${getPlayerName(m.player2Id)}"`
+    ]);
+    const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+    downloadCsv(csvContent, 'tournament-history.csv');
+  };
+
   return (
     <div className="max-w-4xl mx-auto space-y-12">
-      <div className="flex justify-end mb-4">
-        <button 
-          onClick={handleExportReport}
-          className="dash-button bg-blue-600 hover:bg-blue-500 text-white font-black uppercase tracking-wide border-2 border-blue-900 shadow-[4px_4px_0px_0px_rgba(30,58,138,1)] flex items-center justify-center gap-2 px-6 py-3 w-full sm:w-auto"
-        >
-          <Download className="w-5 h-5" strokeWidth={3} />
-          {t('viewFinalReport', lang)}
-        </button>
-      </div>
-      
-      <div id="tournament-report" className="space-y-6 sm:space-y-12 p-3 sm:p-8 bg-white rounded-3xl border-4 border-blue-900 shadow-[8px_8px_0px_0px_rgba(30,58,138,1)] w-full overflow-hidden">
-        <div className="dash-card p-6 sm:p-12 text-center bg-gradient-to-br from-red-500 to-red-600 relative overflow-hidden border-b-4 border-blue-900 rounded-none -mx-3 -mt-3 sm:-mx-8 sm:-mt-8">
+      {/* Results Section */}
+      <div className="relative">
+        <div className="flex flex-col sm:flex-row justify-end gap-2 mb-4">
+          <button 
+            onClick={handleExportResultsCsv}
+            className="dash-button bg-emerald-600 hover:bg-emerald-500 text-white font-black uppercase tracking-wide border-2 border-emerald-900 shadow-[4px_4px_0px_0px_rgba(6,78,59,1)] flex items-center justify-center gap-2 px-6 py-3 w-full sm:w-auto"
+          >
+            <FileText className="w-5 h-5" strokeWidth={3} />
+            {t('exportCsv', lang)}
+          </button>
+          <button 
+            onClick={handleExportResults}
+            className="dash-button bg-blue-600 hover:bg-blue-500 text-white font-black uppercase tracking-wide border-2 border-blue-900 shadow-[4px_4px_0px_0px_rgba(30,58,138,1)] flex items-center justify-center gap-2 px-6 py-3 w-full sm:w-auto"
+          >
+            <Download className="w-5 h-5" strokeWidth={3} />
+            {t('exportResults', lang)}
+          </button>
+        </div>
+        
+        <div id="tournament-results" className="space-y-6 sm:space-y-12 p-3 sm:p-8 bg-white rounded-3xl border-4 border-blue-900 shadow-[8px_8px_0px_0px_rgba(30,58,138,1)] w-full overflow-hidden">
+          <div className="dash-card p-6 sm:p-12 text-center bg-gradient-to-br from-red-500 to-red-600 relative overflow-hidden border-b-4 border-blue-900 rounded-none -mx-3 -mt-3 sm:-mx-8 sm:-mt-8">
           <div className="absolute top-0 left-0 w-full h-full opacity-10" style={{ backgroundImage: 'radial-gradient(#fff 2px, transparent 2px)', backgroundSize: '24px 24px' }}></div>
           
           <div className="relative z-10">
@@ -149,42 +221,122 @@ export default function Report({ players, matches, format, lang, config }: Props
           </div>
         </div>
 
-      <div className="dash-card p-4 sm:p-8 bg-white border-none shadow-none">
-        <div className="flex items-center gap-3 mb-6 sm:mb-8 border-b-4 border-blue-900 pb-4">
-          <History className="w-6 h-6 sm:w-8 sm:h-8 text-blue-900" strokeWidth={3} />
-          <h3 className="font-black text-xl sm:text-2xl text-blue-900 uppercase tracking-wide">Match History</h3>
+      {format !== 'knockout' && (
+        <div className="dash-card p-4 sm:p-8 bg-white border-none shadow-none">
+          <div className="flex items-center gap-3 mb-6 sm:mb-8 border-b-4 border-blue-900 pb-4">
+            <Trophy className="w-6 h-6 sm:w-8 sm:h-8 text-blue-900" strokeWidth={3} />
+            <h3 className="font-black text-xl sm:text-2xl text-blue-900 uppercase tracking-wide">{t('standings', lang)}</h3>
+          </div>
+          <div className="border-3 border-[#1e3a8a] rounded-2xl overflow-x-auto shadow-[4px_4px_0px_#1e3a8a]">
+            <table className="w-full text-left text-xs sm:text-sm font-bold min-w-[600px]">
+              <thead className="bg-[#3b4cca] text-white border-b-3 border-[#1e3a8a] uppercase tracking-wider">
+                <tr>
+                  <th className="py-3 sm:py-4 pl-4 sm:pl-6 font-black">#</th>
+                  <th className="py-3 sm:py-4 font-black">{t('player', lang)}</th>
+                  <th className="py-3 sm:py-4 text-center font-black">{t('played', lang)}</th>
+                  <th className="py-3 sm:py-4 text-center text-[#ffde00] font-black">{t('won', lang)}</th>
+                  <th className="py-3 sm:py-4 text-center text-blue-200 font-black">D</th>
+                  <th className="py-3 sm:py-4 text-center text-[#ffde00] font-black">{t('lost', lang)}</th>
+                  <th className="py-3 sm:py-4 text-center font-black">{t('winRate', lang)}</th>
+                  <th className="py-3 sm:py-4 text-center text-[#ffde00] font-black text-sm sm:text-base" style={{ textShadow: '1px 1px 0 #1e3a8a' }}>{t('points', lang)}</th>
+                </tr>
+              </thead>
+              <tbody className="bg-white divide-y-2 divide-[#1e3a8a]">
+                {calculateStandings().map((s, idx) => (
+                  <tr key={s.id} className="hover:bg-yellow-50 transition-colors">
+                    <td className="py-3 sm:py-4 pl-4 sm:pl-6 text-[#1e3a8a] font-black">{idx + 1}</td>
+                    <td className="py-3 sm:py-4 text-[#1e3a8a] font-black text-sm sm:text-base">{s.name}</td>
+                    <td className="py-3 sm:py-4 text-center text-[#1e3a8a]">{s.played}</td>
+                    <td className="py-3 sm:py-4 text-center text-[#3b4cca] font-black">{s.won}</td>
+                    <td className="py-3 sm:py-4 text-center text-blue-600 font-bold">{s.drawn}</td>
+                    <td className="py-3 sm:py-4 text-center text-[#cc0000] font-bold">{s.lost}</td>
+                    <td className="py-3 sm:py-4 text-center text-[#1e3a8a] font-bold">{s.winRate.toFixed(1)}%</td>
+                    <td className="py-3 sm:py-4 text-center text-[#cc0000] font-black text-base sm:text-lg">{s.points}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
+      )}
+        </div>
+      </div>
 
-        <div className="space-y-4">
+      {/* History Section */}
+      <div className="relative">
+        <div className="flex flex-col sm:flex-row justify-end gap-2 mb-4">
+          <button 
+            onClick={handleExportHistoryCsv}
+            className="dash-button bg-emerald-600 hover:bg-emerald-500 text-white font-black uppercase tracking-wide border-2 border-emerald-900 shadow-[4px_4px_0px_0px_rgba(6,78,59,1)] flex items-center justify-center gap-2 px-6 py-3 w-full sm:w-auto"
+          >
+            <FileText className="w-5 h-5" strokeWidth={3} />
+            {t('exportCsv', lang)}
+          </button>
+          <button 
+            onClick={handleExportHistory}
+            className="dash-button bg-blue-600 hover:bg-blue-500 text-white font-black uppercase tracking-wide border-2 border-blue-900 shadow-[4px_4px_0px_0px_rgba(30,58,138,1)] flex items-center justify-center gap-2 px-6 py-3 w-full sm:w-auto"
+          >
+            <Download className="w-5 h-5" strokeWidth={3} />
+            {t('exportHistory', lang)}
+          </button>
+        </div>
+        
+        <div id="tournament-history" className="space-y-6 sm:space-y-12 p-3 sm:p-8 bg-white rounded-3xl border-4 border-blue-900 shadow-[8px_8px_0px_0px_rgba(30,58,138,1)] w-full overflow-hidden">
+          <div className="dash-card p-4 sm:p-8 bg-white border-none shadow-none">
+            <div className="flex items-center gap-3 mb-6 sm:mb-8 border-b-4 border-blue-900 pb-4">
+              <History className="w-6 h-6 sm:w-8 sm:h-8 text-blue-900" strokeWidth={3} />
+              <h3 className="font-black text-xl sm:text-2xl text-blue-900 uppercase tracking-wide">Match History</h3>
+            </div>
+
+            <div className="space-y-8">
           {playedMatches.length === 0 ? (
             <p className="text-blue-400 font-bold text-center py-12 bg-blue-50 rounded-2xl border-4 border-dashed border-blue-200 uppercase tracking-wide">No matches played yet!</p>
           ) : (
-            playedMatches.sort((a, b) => b.round - a.round).map(match => {
-              const isP1Winner = match.score1 > match.score2;
-              const isP2Winner = match.score2 > match.score1;
-
+            uniqueRounds.map((round) => {
+              const roundMatches = playedMatches.filter(m => m.round === round);
+              if (roundMatches.length === 0) return null;
+              
               return (
-                <div key={match.id} className="flex flex-col sm:flex-row items-center justify-between p-4 sm:p-5 bg-white border-2 border-blue-900 rounded-2xl shadow-[4px_4px_0px_0px_rgba(30,58,138,1)] hover:translate-y-[-2px] hover:shadow-[6px_6px_0px_0px_rgba(30,58,138,1)] transition-all gap-4 sm:gap-0">
-                  <div className="w-full sm:flex-1 text-center sm:text-right">
-                    <span className={`font-bold text-base sm:text-lg ${isP1Winner ? 'text-green-600' : 'text-blue-900'}`}>
-                      {getPlayerName(match.player1Id)}
+                <div key={round} className="space-y-4">
+                  <div className="flex items-center gap-4">
+                    <div className="h-1 flex-1 bg-blue-100 rounded-full"></div>
+                    <span className="font-black text-blue-900 uppercase tracking-widest px-4 py-1 bg-blue-50 border-2 border-blue-200 rounded-full text-sm">
+                      {t('round', lang)} {round}
                     </span>
+                    <div className="h-1 flex-1 bg-blue-100 rounded-full"></div>
                   </div>
                   
-                  <div className="px-4 sm:px-8 flex items-center justify-center gap-3 sm:gap-4 w-full sm:w-auto">
-                    <span className={`text-lg sm:text-xl font-black min-w-[3rem] px-3 py-1.5 text-center rounded-xl border-2 ${isP1Winner ? 'bg-green-50 border-green-600 text-green-600 shadow-[2px_2px_0px_0px_rgba(22,163,74,1)]' : match.score1 === match.score2 ? 'bg-yellow-50 border-yellow-500 text-yellow-600 shadow-[2px_2px_0px_0px_rgba(234,179,8,1)]' : 'bg-red-50 border-red-600 text-red-600 shadow-[2px_2px_0px_0px_rgba(220,38,38,1)]'}`}>
-                      {isP1Winner ? 'W' : match.score1 === match.score2 ? 'D' : 'L'}
-                    </span>
-                    <span className="text-yellow-500 font-black text-xs sm:text-sm uppercase tracking-widest drop-shadow-[1px_1px_0px_rgba(30,58,138,1)]">{t('vs', lang)}</span>
-                    <span className={`text-lg sm:text-xl font-black min-w-[3rem] px-3 py-1.5 text-center rounded-xl border-2 ${isP2Winner ? 'bg-green-50 border-green-600 text-green-600 shadow-[2px_2px_0px_0px_rgba(22,163,74,1)]' : match.score1 === match.score2 ? 'bg-yellow-50 border-yellow-500 text-yellow-600 shadow-[2px_2px_0px_0px_rgba(234,179,8,1)]' : 'bg-red-50 border-red-600 text-red-600 shadow-[2px_2px_0px_0px_rgba(220,38,38,1)]'}`}>
-                      {isP2Winner ? 'W' : match.score1 === match.score2 ? 'D' : 'L'}
-                    </span>
-                  </div>
+                  <div className="space-y-4">
+                    {roundMatches.map(match => {
+                      const isP1Winner = match.score1 > match.score2;
+                      const isP2Winner = match.score2 > match.score1;
 
-                  <div className="w-full sm:flex-1 text-center sm:text-left">
-                    <span className={`font-bold text-base sm:text-lg ${isP2Winner ? 'text-green-600' : 'text-blue-900'}`}>
-                      {getPlayerName(match.player2Id)}
-                    </span>
+                      return (
+                        <div key={match.id} className="flex flex-col sm:flex-row items-center justify-between p-4 sm:p-5 bg-white border-2 border-blue-900 rounded-2xl shadow-[4px_4px_0px_0px_rgba(30,58,138,1)] hover:translate-y-[-2px] hover:shadow-[6px_6px_0px_0px_rgba(30,58,138,1)] transition-all gap-4 sm:gap-0">
+                          <div className="w-full sm:flex-1 text-center sm:text-right">
+                            <span className={`font-bold text-base sm:text-lg ${isP1Winner ? 'text-green-600' : 'text-blue-900'}`}>
+                              {getPlayerName(match.player1Id)}
+                            </span>
+                          </div>
+                          
+                          <div className="px-4 sm:px-8 flex items-center justify-center gap-3 sm:gap-4 w-full sm:w-auto">
+                            <span className={`text-lg sm:text-xl font-black min-w-[3rem] px-3 py-1.5 text-center rounded-xl border-2 ${isP1Winner ? 'bg-green-50 border-green-600 text-green-600 shadow-[2px_2px_0px_0px_rgba(22,163,74,1)]' : match.score1 === match.score2 ? 'bg-yellow-50 border-yellow-500 text-yellow-600 shadow-[2px_2px_0px_0px_rgba(234,179,8,1)]' : 'bg-red-50 border-red-600 text-red-600 shadow-[2px_2px_0px_0px_rgba(220,38,38,1)]'}`}>
+                              {isP1Winner ? 'W' : match.score1 === match.score2 ? 'D' : 'L'}
+                            </span>
+                            <span className="text-yellow-500 font-black text-xs sm:text-sm uppercase tracking-widest drop-shadow-[1px_1px_0px_rgba(30,58,138,1)]">{t('vs', lang)}</span>
+                            <span className={`text-lg sm:text-xl font-black min-w-[3rem] px-3 py-1.5 text-center rounded-xl border-2 ${isP2Winner ? 'bg-green-50 border-green-600 text-green-600 shadow-[2px_2px_0px_0px_rgba(22,163,74,1)]' : match.score1 === match.score2 ? 'bg-yellow-50 border-yellow-500 text-yellow-600 shadow-[2px_2px_0px_0px_rgba(234,179,8,1)]' : 'bg-red-50 border-red-600 text-red-600 shadow-[2px_2px_0px_0px_rgba(220,38,38,1)]'}`}>
+                              {isP2Winner ? 'W' : match.score1 === match.score2 ? 'D' : 'L'}
+                            </span>
+                          </div>
+
+                          <div className="w-full sm:flex-1 text-center sm:text-left">
+                            <span className={`font-bold text-base sm:text-lg ${isP2Winner ? 'text-green-600' : 'text-blue-900'}`}>
+                              {getPlayerName(match.player2Id)}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               );
@@ -193,6 +345,7 @@ export default function Report({ players, matches, format, lang, config }: Props
         </div>
       </div>
       </div>
+    </div>
     </div>
   );
 }
